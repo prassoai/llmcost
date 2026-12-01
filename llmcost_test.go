@@ -55,7 +55,8 @@ const gpt54Spec = `{
 //
 // The 6× fast factor is a fixture value, not current upstream data: LiteLLM
 // carried it for opus-4-6/4-7 through d8d384eada9d and retired it at
-// 828d561f, where the only fast-priced entries are opus-4-8 and opus-5 at 2×.
+// 828d561f, and retired opus-4-8's at ce824dc9 — leaving opus-5, opus-5-5,
+// fable-5-2 and mythos-5-2 as the fast-priced entries, all at 2×.
 // It stays 6× deliberately — these tests must distinguish "the multiplier
 // scales uncached input and output" from "the multiplier scales everything",
 // and the largest premium LiteLLM has published makes that error the most
@@ -542,10 +543,11 @@ func TestUnknownServiceTier(t *testing.T) {
 // $0.035 = 3500 nls. Fast: only input and output scale ×6 → 0.03 + 0.015 +
 // 0.0125 + 0.015 = $0.0725 = 7250 nls (scaling cache too would give $0.21).
 //
-// The cross-check runs against claude-opus-4-8 because the premium must
-// reach the exported entry point from real vendored data, and opus-4-8 is a
-// model the snapshot actually fast-prices (see TestVendoredDataCanaries;
-// upstream retired opus-4-6/4-7's fast factor at 828d561f).
+// The cross-check runs against claude-opus-5 because the premium must reach
+// the exported entry point from real vendored data, and opus-5 is a model
+// the snapshot actually fast-prices (see TestVendoredDataCanaries; upstream
+// retired opus-4-6/4-7's fast factor at 828d561f and opus-4-8's at
+// ce824dc9, each following Anthropic's removal of the mode).
 func TestClaudeFastMode(t *testing.T) {
 	r := mustParse(t, opus46Spec)
 	u := ClaudeUsage{InputTokens: 1000, CacheReadInputTokens: 30000, CacheCreationInputTokens: 2000, OutputTokens: 100}
@@ -557,16 +559,20 @@ func TestClaudeFastMode(t *testing.T) {
 		t.Fatalf("fast = %d, %v; want 7250, true", got, ok)
 	}
 	// The exported entry point resolves the same premium from the same raw usage.
-	viaAPI, ok := Cost("claude-opus-4-8", u)
-	direct, ok2 := price(table()["claude-opus-4-8"][TierStandard], u)
+	viaAPI, ok := Cost("claude-opus-5", u)
+	direct, ok2 := price(table()["claude-opus-5"][TierStandard], u)
 	if !ok || !ok2 || viaAPI != direct {
 		t.Fatalf("Cost(fast) = %d, %v; internal = %d, %v; want equal and ok", viaAPI, ok, direct, ok2)
 	}
 	// Fail-closed on the other side of the same data: a model the snapshot
 	// carries no fast factor for must refuse a fast request rather than bill
-	// it at standard rates. opus-4-6 is that case since 828d561f.
-	if _, ok := Cost("claude-opus-4-6", u); ok {
-		t.Error("Cost(claude-opus-4-6, fast) resolved; want ok=false — no fast factor in the snapshot")
+	// it at standard rates. Anthropic removed fast mode from opus-4-6 on
+	// 2026-06-29 and from opus-4-8 on 2026-11-30 (release notes); upstream
+	// dropped each model's fast factor with it, at 828d561f and ce824dc9.
+	for _, model := range []string{"claude-opus-4-6", "claude-opus-4-8"} {
+		if _, ok := Cost(model, u); ok {
+			t.Errorf("Cost(%s, fast) resolved; want ok=false — no fast factor in the snapshot", model)
+		}
 	}
 }
 
@@ -795,12 +801,22 @@ func TestVendoredDataCanaries(t *testing.T) {
 			}
 		}
 	}
-	// Multiplier canaries: opus-4-8's fast/us factors and gpt-5.4's regional
-	// uplifts must parse. If these vanish after a sync, fast-mode and pinned-
-	// geo usage starts failing (never underbilling) and residency usage
-	// starts billing standard — verify against upstream before merging.
-	if r, ok := RatesFor("claude-opus-4-8", TierStandard); !ok || r.Fast == nil || r.Fast.Cmp(big.NewRat(2, 1)) != 0 || r.Geo["us"] == nil {
-		t.Errorf("claude-opus-4-8 multipliers = fast %v, geo %v; want fast 2 and a us factor", r.Fast, r.Geo)
+	// Multiplier canaries: the fast and pinned-geo factors below, and
+	// gpt-5.4's regional uplifts, must parse. If these vanish after a sync,
+	// fast-mode and pinned-geo usage starts failing (never underbilling) and
+	// residency usage starts billing standard — verify against upstream
+	// before merging.
+	//
+	// opus-4-8 keeps its us factor and must carry NO fast factor: Anthropic
+	// removed fast mode for claude-opus-4-8 on 2026-11-30, so a fast request
+	// to it now returns an error (release notes), and the pricing page's
+	// fast-mode table lists only Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5.
+	// A sync that puts the factor back is either upstream resurrecting a
+	// price Anthropic does not charge or Anthropic reinstating the mode; read
+	// which before billing on it. The live 2× fast multiplier is pinned on
+	// opus-5 and opus-5-5 below.
+	if r, ok := RatesFor("claude-opus-4-8", TierStandard); !ok || r.Fast != nil || r.Geo["us"] == nil {
+		t.Errorf("claude-opus-4-8 multipliers = fast %v, geo %v; want no fast factor and a us factor", r.Fast, r.Geo)
 	}
 	// claude-opus-5 launched 2026-07-24 at $5/M input, $25/M output — the same
 	// rates as opus-4-8 (Anthropic's announcement; corroborated by the LiteLLM
@@ -939,10 +955,17 @@ func TestRatesForReturnsCopies(t *testing.T) {
 		u     Usage
 	}{
 		{"claude-sonnet-4-5", ClaudeUsage{InputTokens: 250000}},                                  // premium-tier rats exercised
-		{"claude-opus-4-8", ClaudeUsage{InputTokens: 1000, Speed: "fast", InferenceGeo: "us"}},   // fast and geo rats exercised
+		{"claude-opus-5", ClaudeUsage{InputTokens: 1000, Speed: "fast", InferenceGeo: "us"}},     // fast and geo rats exercised
 		{"gpt-5.4", OpenAIUsage{InputTokens: 1000, CachedInputTokens: 400, DataResidency: "eu"}}, // uplift rat exercised
 	} {
-		before, _ := Cost(tc.model, tc.u)
+		// Priced, not merely equal: a case whose model stops carrying the
+		// multiplier it was chosen for prices 0, false both times and would
+		// pass while exercising nothing. That is how opus-4-8 would have gone
+		// quiet here when upstream dropped its fast factor at ce824dc9.
+		before, ok := Cost(tc.model, tc.u)
+		if !ok {
+			t.Fatalf("%s: Cost(%+v) failed; the case no longer exercises its rats", tc.model, tc.u)
+		}
 		r, _ := RatesFor(tc.model, TierStandard)
 		all := []TierRates{r.Base}
 		for _, tier := range r.Tiers {

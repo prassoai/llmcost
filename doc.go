@@ -136,9 +136,11 @@
 // using the published provider multipliers.
 //
 // Anthropic's fast mode (request speed:"fast") bills uncached input and
-// output at the model's fast multiplier — 2× on claude-opus-4-8 and
-// claude-opus-5, the models the vendored snapshot fast-prices; LiteLLM
-// carried 6× for opus-4-6/4-7 and retired it — and Anthropic's pinned-region
+// output at the model's fast multiplier — 2× on claude-opus-5,
+// claude-opus-5-5, claude-fable-5-2 and claude-mythos-5-2, the models the
+// vendored snapshot fast-prices; Anthropic has since removed the mode from
+// opus-4-6, opus-4-7 and opus-4-8, and LiteLLM dropped their factors (6× on
+// the first two) with it — and Anthropic's pinned-region
 // inference (usage.inference_geo, e.g. "us") at the model's geo multiplier
 // (1.1×). The two compose multiplicatively; the geo multiplier also
 // applies to cache reads and writes. A fast response on a model without fast pricing, a
