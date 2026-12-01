@@ -105,8 +105,9 @@ modeled.
   components inherit the priced service tier's base rates — never another
   service tier's.
 - **Price multipliers, no silent standard rates.** Anthropic's fast mode
-  (`speed: "fast"`, ×2 on opus-4-8 and opus-5 — LiteLLM carried ×6 for
-  opus-4-6/4-7 and retired it) and pinned-region
+  (`speed: "fast"`, ×2 on opus-5, opus-5-5, fable-5-2 and mythos-5-2 — the
+  mode was removed from opus-4-6/4-7/4-8 and LiteLLM dropped their factors,
+  ×6 on the first two, with it) and pinned-region
   inference (`usage.inference_geo`, ×1.1 for `us`) multiply uncached input
   and output — cache traffic is never scaled — and compose multiplicatively.
   A mode the model has no factor for *fails* to price: fast premiums have

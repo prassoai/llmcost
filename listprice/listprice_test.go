@@ -125,6 +125,10 @@ func TestPriceable(t *testing.T) {
 		{"claude-opus-5", llmcost.TierStandard, "", true},
 		{"claude-opus-5", llmcost.TierStandard, "fast", true},
 		{"claude-opus-4-6", llmcost.TierStandard, "fast", false},
+		// Anthropic removed fast mode for opus-4-8 on 2026-11-30: a caller
+		// must learn that before the call, not by an underbill after it.
+		{"claude-opus-4-8", llmcost.TierStandard, "fast", false},
+		{"claude-opus-4-8", llmcost.TierStandard, "", true},
 		{"claude-opus-5", llmcost.TierStandard, "turbo", false},
 		{"gpt-5.5", llmcost.TierPriority, "", true},
 		{"gpt-5.3-codex", llmcost.TierFlex, "", false},
