@@ -333,10 +333,14 @@ func TestSelectorCanonicalVendorNames(t *testing.T) {
 			"claude-instant-v1", "claude-v1", "claude-v2:1",
 			// Open-weight OpenAI models, never served on api.openai.com.
 			"gpt-oss-120b", "gpt-oss-20b", "gpt-oss-safeguard-120b", "gpt-oss-safeguard-20b",
-			// OpenAI's direct API serves Daybreak Blue only under the rolling
-			// alias gpt-daybreak-blue-latest; Bedrock serves only the pinned
-			// id openai.gpt-daybreak-blue-5.6-sol, at the same rates.
-			"gpt-daybreak-blue-5.6-sol",
+			// OpenAI's direct API serves Daybreak Blue only under rolling
+			// aliases (gpt-daybreak-blue-latest); Bedrock serves it only as
+			// pinned per-generation ids, which the direct key set therefore
+			// never lists. A pinned id and a rolling alias are different
+			// selectors even when they resolve to the same model today, so
+			// each generation is pinned here rather than canonicalized onto
+			// the alias.
+			"gpt-daybreak-blue-5.6-sol", "gpt-daybreak-blue-6-sol", "gpt-daybreak-blue-6-luna",
 		),
 		ProviderVertexAI: setOf(
 			"claude-3-5-haiku", "claude-3-5-haiku-20241022", "claude-3-5-sonnet", "claude-3-5-sonnet-20240620",
