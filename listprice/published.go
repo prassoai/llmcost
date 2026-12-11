@@ -22,6 +22,7 @@ var published = []model{
 	{"claude-opus-4-6", "claude-opus-4-6", llmcost.ProviderAnthropic},
 	{"claude-sonnet-4-6", "claude-sonnet-4-6", llmcost.ProviderAnthropic},
 	{"claude-sonnet-4-5", "claude-sonnet-4-5", llmcost.ProviderAnthropic},
+	{"gpt-6.3-astra", "gpt-6.3-astra", llmcost.ProviderOpenAI},
 	{"gpt-6.2-astra", "gpt-6.2-astra", llmcost.ProviderOpenAI},
 	{"gpt-6.2-astra-law", "gpt-6.2-astra-law", llmcost.ProviderOpenAI},
 	{"gpt-6.2-sol", "gpt-6.2-sol", llmcost.ProviderOpenAI},

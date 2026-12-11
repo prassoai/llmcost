@@ -4,13 +4,16 @@ import (
 	"testing"
 )
 
-// GPT-6.2 must bill cached turns and long contexts without borrowing unpublished tiers.
+// GPT-6.2 and GPT-6.3 Astra must bill cached turns and long contexts without
+// borrowing unpublished tiers. GPT-6.3 Astra repeats GPT-6.2 Astra's standard,
+// priority and batch card (https://developers.openai.com/api/docs/pricing).
 func TestGPT62Pricing(t *testing.T) {
 	for _, model := range []struct {
 		name        string
 		short, long int64
 		priority    bool
 	}{
+		{"gpt-6.3-astra", 100800, 588000, true},
 		{"gpt-6.2-astra", 100800, 588000, true},
 		{"gpt-6.2-astra-law", 100800, 588000, false},
 		{"gpt-6.2-sol", 25200, 147000, true},
