@@ -5,4 +5,4 @@
 #     "https://raw.githubusercontent.com/BerriAI/litellm/<sha>/model_prices_and_context_window.json"
 # and run go test ./... (the validation gate). The weekly sync workflow
 # (.github/workflows/sync.yml) does this automatically.
-commit: b126e5fb2aeeecefa11aeaf90cbac4831ff711c7
+commit: 0a5a14550dc66d28bd95a401e60934459b2b68d2
