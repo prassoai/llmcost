@@ -1,6 +1,7 @@
 package llmcost
 
 import (
+	"encoding/json"
 	"math/big"
 	"testing"
 )
@@ -114,16 +115,74 @@ func TestWebSearchFeeOwnership(t *testing.T) {
 	}
 }
 
-// TestWebSearchPreviewFails encodes the explicit rule for the web_search_preview
-// tool: its fee depends on the model, so usage reporting preview searches
-// fails to price rather than billing the standard tool's fee, while the same
-// call without searches prices normally.
-func TestWebSearchPreviewFails(t *testing.T) {
-	if _, ok := Cost("gpt-5.5", OpenAIUsage{InputTokens: 1000, WebSearchRequests: 1, WebSearchPreview: true}); ok {
-		t.Error("preview searches priced")
+// TestWebSearchPreview encodes the web_search_preview tool's pricing. On a
+// model confirmed as a reasoning model, a preview search costs exactly what a
+// standard web_search search does — the same $0.01 fee on top of the same
+// tokens, unscaled by service tier — as OpenAI lists it. On any other model,
+// non-reasoning gpt-4.1 among them, usage reporting preview searches fails to
+// price rather than billing the standard fee or the $25 non-reasoning one.
+// A call that declared the preview tool but ran no search prices its tokens
+// on every model: a declaration alone is never charged.
+func TestWebSearchPreview(t *testing.T) {
+	for _, model := range []string{"gpt-5.5", "gpt-5.4", "o3", "gpt-5.4-2026-03-05"} {
+		for _, tier := range []ServiceTier{TierStandard, TierPriority} {
+			if _, ok := RatesFor(model, tier); !ok {
+				continue
+			}
+			u := OpenAIUsage{InputTokens: 1000, CachedInputTokens: 200, OutputTokens: 100, ServiceTier: tier, WebSearchRequests: 2}
+			standard, ok1 := Cost(model, u)
+			u.WebSearchPreview = true
+			preview, ok2 := Cost(model, u)
+			if !ok1 || !ok2 || preview != standard {
+				t.Errorf("%s at %s: preview = %d, %v; want the standard search's %d, %v", model, tier, preview, ok2, standard, ok1)
+			}
+		}
 	}
-	if _, ok := Cost("gpt-5.5", OpenAIUsage{InputTokens: 1000, WebSearchPreview: true}); !ok {
-		t.Error("a preview-tool call that searched nothing failed to price")
+	for _, model := range []string{"gpt-4.1", "gpt-4o", "gpt-4o-mini", "gpt-5-chat-latest", "azure/gpt-5.4"} {
+		if got, ok := Cost(model, OpenAIUsage{InputTokens: 1000, WebSearchRequests: 1, WebSearchPreview: true}); ok {
+			t.Errorf("%s: preview search priced %d; want unpriced", model, got)
+		}
+		if _, ok := RatesFor(model, TierStandard); ok {
+			if _, ok := Cost(model, OpenAIUsage{InputTokens: 1000, WebSearchPreview: true}); !ok {
+				t.Errorf("%s: a preview declaration that ran no search failed to price", model)
+			}
+		}
+	}
+}
+
+// TestPreviewSearchKeys pins the reviewed list against the snapshot: every
+// key it names is an OpenAI-direct key the snapshot prices, carries a
+// preview fee equal to its standard search fee at every service tier, and is
+// a model LiteLLM also marks as reasoning — a cross-check, never the
+// criterion. No other key carries a preview fee.
+func TestPreviewSearchKeys(t *testing.T) {
+	for key := range previewSearchKeys {
+		tiers, ok := table()[key]
+		if !ok || tiers[TierStandard].litellmProvider != "openai" {
+			t.Errorf("%s: not an OpenAI-direct key in the snapshot", key)
+			continue
+		}
+		for tier, r := range tiers {
+			if r.WebSearchPreview == nil || r.WebSearch == nil || r.WebSearchPreview.Cmp(r.WebSearch) != 0 {
+				t.Errorf("%s at %s: preview fee %v, standard fee %v; want equal and set", key, tier, r.WebSearchPreview, r.WebSearch)
+			}
+		}
+	}
+	for key, tiers := range table() {
+		if tiers[TierStandard].WebSearchPreview != nil && !previewSearchKeys[key] {
+			t.Errorf("%s carries a preview fee but is not in previewSearchKeys", key)
+		}
+	}
+	var spec map[string]struct {
+		SupportsReasoning bool `json:"supports_reasoning"`
+	}
+	if err := json.Unmarshal(litellmJSON, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for key := range previewSearchKeys {
+		if !spec[key].SupportsReasoning {
+			t.Errorf("%s: LiteLLM does not mark it supports_reasoning; recheck the model page", key)
+		}
 	}
 }
 
@@ -168,4 +227,26 @@ func TestWebSearchOverride(t *testing.T) {
 		Base:      TierRates{Input: MustParseRat("1e-6"), Output: MustParseRat("2e-6")},
 		WebSearch: new(big.Rat),
 	}}})
+}
+
+// TestWebSearchPreviewOverride: an override restates a key's rates wholesale,
+// so it prices preview searches only when it sets WebSearchPreview — a
+// consumer restating a key never silently inherits or invents the preview
+// fee — and New rejects a non-positive one.
+func TestWebSearchPreviewOverride(t *testing.T) {
+	base := TierRates{Input: MustParseRat("1e-6"), Output: MustParseRat("2e-6")}
+	u := OpenAIUsage{InputTokens: 1_000_000, WebSearchRequests: 2, WebSearchPreview: true}
+	if _, ok := New(Config{Overrides: map[string]*Rates{"gpt-5.5": {Base: base, WebSearch: MustParseRat("0.01")}}}).Cost("gpt-5.5", u); ok {
+		t.Error("an override without a preview fee priced preview searches")
+	}
+	tbl := New(Config{Overrides: map[string]*Rates{"gpt-5.5": {Base: base, WebSearch: MustParseRat("0.01"), WebSearchPreview: MustParseRat("0.01")}}})
+	if got, ok := tbl.Cost("gpt-5.5", u); !ok || got != 100_000+2_000 {
+		t.Errorf("override with a preview fee = %d, %v; want 102000, true", got, ok)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("New accepted a zero preview fee")
+		}
+	}()
+	New(Config{Overrides: map[string]*Rates{"gpt-5.5": {Base: base, WebSearchPreview: new(big.Rat)}}})
 }

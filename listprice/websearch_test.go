@@ -52,14 +52,15 @@ func TestOfWebSearchOnEveryProviderModel(t *testing.T) {
 }
 
 // TestOfRefusesUnpricedWebSearch requires searches the book has no price for
-// — the preview tool's, or a model whose search content bills as a fixed
+// — the preview tool's on a model not confirmed as a reasoning model, or a
+// model whose search content bills as a fixed
 // block — to fail rather than degrade: the request declares the search tool,
 // so the caller refuses such a call before it runs, and a silent fallback
 // would charge the wrong fee. A degraded dimension elsewhere in the call
 // keeps its search fee.
 func TestOfRefusesUnpricedWebSearch(t *testing.T) {
 	for model, u := range map[string]llmcost.Usage{
-		"gpt-5.5":     llmcost.OpenAIUsage{InputTokens: 1_000, WebSearchRequests: 1, WebSearchPreview: true},
+		"gpt-4.1":     llmcost.OpenAIUsage{InputTokens: 1_000, WebSearchRequests: 1, WebSearchPreview: true},
 		"gpt-4o-mini": llmcost.OpenAIUsage{InputTokens: 1_000, WebSearchRequests: 1},
 	} {
 		if got, ok := Of(model, u); ok {
@@ -210,5 +211,46 @@ func TestSearchRefused(t *testing.T) {
 		if SearchRefused(r.Model) && r.Component == ComponentWebSearch {
 			t.Errorf("%s: refused search but the book prices it", r.Model)
 		}
+	}
+}
+
+// TestBookWebSearchPreview requires the book to state the preview fee [Of]
+// charges: a model and service tier carry a web search preview row exactly
+// when Of prices a web_search_preview search on them, at the same price as its
+// web search row. gpt-5.5, a confirmed reasoning model, has one; gpt-4.1, a
+// non-reasoning model, does not and refuses a preview search.
+func TestBookWebSearchPreview(t *testing.T) {
+	type at struct {
+		model string
+		tier  llmcost.ServiceTier
+	}
+	preview, standard := map[at]*big.Rat{}, map[at]*big.Rat{}
+	tiers := map[at]bool{}
+	for _, r := range Book() {
+		tiers[at{r.Model, r.Tier}] = true
+		switch r.Component {
+		case ComponentWebSearchPreview:
+			preview[at{r.Model, r.Tier}] = r.Price
+		case ComponentWebSearch:
+			standard[at{r.Model, r.Tier}] = r.Price
+		}
+	}
+	for a := range tiers {
+		p, ok := Of(a.model, llmcost.OpenAIUsage{InputTokens: 1, ServiceTier: a.tier, WebSearchRequests: 1, WebSearchPreview: true})
+		row, listed := preview[a]
+		switch {
+		case ok != listed:
+			t.Errorf("%s %s: Of prices a preview search = %v, but the book lists a preview row = %v", a.model, a.tier, ok, listed)
+		case listed && (standard[a] == nil || row.Cmp(standard[a]) != 0):
+			t.Errorf("%s %s: preview row %v, web search row %v; want equal", a.model, a.tier, row, standard[a])
+		case listed:
+			std, _ := Of(a.model, llmcost.OpenAIUsage{InputTokens: 1, ServiceTier: a.tier, WebSearchRequests: 1})
+			if p.WebSearchPrice != std.WebSearchPrice {
+				t.Errorf("%s %s: Of charges %d nls a preview search, %d a standard one; want equal", a.model, a.tier, p.WebSearchPrice, std.WebSearchPrice)
+			}
+		}
+	}
+	if preview[at{"gpt-5.5", llmcost.TierStandard}] == nil || preview[at{"gpt-4.1", llmcost.TierStandard}] != nil {
+		t.Errorf("gpt-5.5 preview row %v, gpt-4.1 %v; want a row on gpt-5.5 only", preview[at{"gpt-5.5", llmcost.TierStandard}], preview[at{"gpt-4.1", llmcost.TierStandard}])
 	}
 }

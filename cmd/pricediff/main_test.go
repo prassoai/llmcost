@@ -41,6 +41,9 @@ func TestClass(t *testing.T) {
 		{"published model resolves", append(base[:3:3], published("gpt-6", "input", "1")), "published-added"},
 		{"published repriced", []row{base[0], published("gpt-5.5", "output", "45"), base[2]}, "published-price-change"},
 		{"published model gains a component", append(base[:3:3], published("gpt-5.5", "cache_read", "1/2")), "published-price-change"},
+		// A published model newly pricing web_search_preview searches is a
+		// price change a human approves; losing that row is a removal.
+		{"published model gains preview search", append(base[:3:3], published("gpt-5.5", "web_search_preview", "10000")), "published-price-change"},
 		{"published rate vanishes", []row{base[0], base[2]}, "published-removed"},
 		{"removal outranks repricing", []row{published("gpt-5.5", "input", "6"), base[2]}, "published-removed"},
 		{"equal costs in another form", []row{published("gpt-5.5", "input", "10/2"), base[1], base[2]}, "none"},
@@ -122,5 +125,14 @@ func TestLoadRejectsMalformedCosts(t *testing.T) {
 		if err := run([]string{"report", path, path}, new(bytes.Buffer)); err == nil || !strings.Contains(err.Error(), path) {
 			t.Errorf("%s cost: run = %v, want an error naming %s", name, err, path)
 		}
+	}
+}
+
+// TestClassPreviewRemoval: a published model losing its web_search_preview
+// row is a removal a human approves, like any published rate leaving.
+func TestClassPreviewRemoval(t *testing.T) {
+	base := []row{published("gpt-5.5", "input", "5"), published("gpt-5.5", "web_search_preview", "10000")}
+	if got := diff(base, base[:1]).class(); got != "published-removed" {
+		t.Errorf("class %s, want published-removed", got)
 	}
 }

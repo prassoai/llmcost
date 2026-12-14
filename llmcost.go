@@ -153,12 +153,15 @@ type ClaudeUsage struct {
 // tier.
 //
 // WebSearchPreview marks searches run by the web_search_preview tool instead.
-// Its fee depends on the model — $25 per 1,000 with free content tokens on
-// non-reasoning models — and this module does not price it, so usage
-// reporting preview searches fails to price rather than billing the standard
-// tool's fee. So do searches on gpt-4o-mini and gpt-4.1-mini, whose search
-// content OpenAI bills as a fixed 8,000-token block per call that the
-// reported input does not promise to contain.
+// Its fee depends on the model: on reasoning models OpenAI lists it at the
+// standard tool's $10 per 1,000 with search content billed at model rates,
+// and on other models at $25 per 1,000 with free content tokens. Preview
+// searches price at [Rates.WebSearchPreview], set only on the OpenAI models
+// confirmed as reasoning models (previewSearchKeys); on every other model
+// usage reporting preview searches fails to price rather than billing either
+// fee. Searches on gpt-4o-mini and gpt-4.1-mini fail too, whose search content
+// OpenAI bills as a fixed 8,000-token block per call that the reported input
+// does not promise to contain.
 type OpenAIUsage struct {
 	InputTokens       int64
 	CachedInputTokens int64
@@ -271,6 +274,12 @@ type Rates struct {
 	Geo            map[string]*big.Rat
 	RegionalUplift map[string]*big.Rat
 	WebSearch      *big.Rat
+	// WebSearchPreview is the exact USD fee per search of OpenAI's
+	// web_search_preview tool, priced through [OpenAIUsage.WebSearchPreview].
+	// It is set only on the OpenAI keys confirmed as reasoning models
+	// (previewSearchKeys), at the standard tool's fee, at every service tier;
+	// nil elsewhere, where usage reporting preview searches fails to price.
+	WebSearchPreview *big.Rat
 	// PerSecond is the exact USD price of one active second of an OpenAI
 	// GPT-Live voice session (LiteLLM's input_cost_per_second on a key served
 	// on /v1/live/sessions), priced through [LiveUsage.ActiveSeconds]. Nil
@@ -417,8 +426,18 @@ func (u OpenAIUsage) disjoint() components {
 		cacheRead:     u.CachedInputTokens,
 		cacheCreation: u.CacheWriteTokens, // OpenAI has a single cache-write TTL; no 1h split
 		output:        u.OutputTokens,
-		webSearch:     u.WebSearchRequests,
+		// The preview tool bills at its own, model-dependent fee.
+		webSearch:        u.WebSearchRequests * btoi(!u.WebSearchPreview),
+		webSearchPreview: u.WebSearchRequests * btoi(u.WebSearchPreview),
 	}
+}
+
+// btoi is 1 for true and 0 for false.
+func btoi(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // premium applies the model's regional-processing uplift to every component
@@ -426,9 +445,6 @@ func (u OpenAIUsage) disjoint() components {
 // writes included. A region the model has no uplift for bills at standard rates
 // (see the DataResidency field doc for why absent ≠ unpriced here).
 func (u OpenAIUsage) premium(r Rates) (premium, bool) {
-	if u.WebSearchPreview && u.WebSearchRequests > 0 {
-		return premium{}, false // the preview tool's model-dependent fee is not priced
-	}
 	if f, ok := r.RegionalUplift[strings.ToLower(u.DataResidency)]; ok {
 		return premium{tokens: f, cache: f}, true
 	}
@@ -502,10 +518,12 @@ func RatesFor(model string, tier ServiceTier) (Rates, bool) {
 // parts: input is UNCACHED input only, cacheCreation is 5-minute-TTL writes
 // only (the 1h subset already split out into cacheCreation1h). webSearch
 // counts hosted web searches, billed per search rather than per token, and
+// webSearchPreview the searches of OpenAI's web_search_preview tool, billed at
+// that tool's own fee;
 // seconds and standbySeconds count a time-billed session's active and standby
 // seconds.
 type components struct {
-	input, cacheRead, cacheCreation, cacheCreation1h, output, webSearch, seconds, standbySeconds int64
+	input, cacheRead, cacheCreation, cacheCreation1h, output, webSearch, webSearchPreview, seconds, standbySeconds int64
 }
 
 // promptTokens is the request's total prompt size — the context-window tier
@@ -534,9 +552,10 @@ func cost(r Rates, c components, p premium) (Nls, bool) {
 		{t.CacheCreation, c.cacheCreation, p.cache},
 		{t.CacheCreation1h, c.cacheCreation1h, p.cache},
 		{t.Output, c.output, p.tokens},
-		{r.WebSearch, c.webSearch, nil},             // a flat per-search fee: never tiered or scaled
-		{r.PerSecond, c.seconds, nil},               // time, not tokens: never tiered or scaled
-		{r.PerStandbySecond, c.standbySeconds, nil}, // standby time, at its own rate
+		{r.WebSearch, c.webSearch, nil},               // a flat per-search fee: never tiered or scaled
+		{r.WebSearchPreview, c.webSearchPreview, nil}, // the preview tool's per-search fee, likewise flat
+		{r.PerSecond, c.seconds, nil},                 // time, not tokens: never tiered or scaled
+		{r.PerStandbySecond, c.standbySeconds, nil},   // standby time, at its own rate
 	} {
 		if part.tokens == 0 {
 			continue
@@ -654,6 +673,7 @@ func Parse(data []byte) (*Snapshot, error) {
 		if m, ok := parseModel(spec); ok {
 			for tier, r := range m {
 				r.WebSearch = webSearchFee(r.litellmProvider, model)
+				r.WebSearchPreview = previewSearchFee(r.litellmProvider, model)
 				m[tier] = r
 			}
 			models[model] = m
@@ -936,6 +956,38 @@ var fixedBlockSearch = regexp.MustCompile(`^(gpt-4o-mini|gpt-4\.1-mini)(-\d{4}-\
 // rather than as the content's own tokens. Their searches are not priced: the
 // key's [Rates.WebSearch] is nil.
 func FixedBlockSearch(key string) bool { return fixedBlockSearch.MatchString(key) }
+
+// previewSearchKeys are the OpenAI keys confirmed as reasoning models, on
+// which OpenAI's pricing lists the web_search_preview tool at the standard
+// web_search tool's fee ("Web search preview (reasoning models)": $10.00 / 1k
+// calls, search content tokens billed at model rates;
+// developers.openai.com/api/docs/pricing). Each is confirmed on its OpenAI
+// model page (developers.openai.com/api/docs/models/<model>), which marks
+// "Reasoning token support" and lists web_search among its tools, with the
+// live snapshots that page lists. The list is reviewed by hand, not derived
+// from LiteLLM's supports_reasoning flag, which also marks non-reasoning keys
+// such as gpt-5-chat-latest; a key added here must be confirmed the same way.
+// Every other model prices no preview search: OpenAI bills preview searches
+// on non-reasoning models at $25 per 1,000 with free content tokens, which
+// this module does not price.
+var previewSearchKeys = map[string]bool{
+	"gpt-6.3-astra": true, "gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6.1-sol": true,
+	"gpt-6-astra": true, "gpt-6-sol": true, "gpt-6-luna": true,
+	"gpt-5.6-sol": true, "gpt-5.6-terra": true, "gpt-5.6-luna": true,
+	"gpt-5.5": true, "gpt-5.5-2026-04-23": true,
+	"gpt-5.4": true, "gpt-5.4-2026-03-05": true, "gpt-5.4-mini": true, "gpt-5.4-mini-2026-03-17": true,
+	"gpt-5.3-codex": true, "gpt-5.2": true, "gpt-5.2-2025-12-11": true,
+	"gpt-5.1": true, "gpt-5.1-2025-11-13": true, "gpt-5": true, "gpt-5-mini": true, "o3": true,
+}
+
+// previewSearchFee is a fresh copy of the web_search_preview fee for a key
+// OpenAI bills directly and that previewSearchKeys confirms, or nil.
+func previewSearchFee(provider, model string) *big.Rat {
+	if provider != "openai" || !previewSearchKeys[model] {
+		return nil
+	}
+	return cpRat(webSearchFees[provider])
+}
 
 // webSearchFee is a fresh copy of the search fee for a key that provider
 // bills, or nil when it prices no search.

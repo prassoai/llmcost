@@ -182,11 +182,11 @@ func (d delta) report() string {
 			models[i] = c.base.Model
 		}
 		slices.Sort(models)
-		fmt.Fprintf(&s, "\nPublished rates removed from `%s`. Merging takes them out of the book: consumers refuse them before a call, and the price page drops them. Last list prices, USD per 1M tokens (web_search: per 1M searches; active_second, standby_second: per second):\n\n", strings.Join(slices.Compact(models), "`, `"))
+		fmt.Fprintf(&s, "\nPublished rates removed from `%s`. Merging takes them out of the book: consumers refuse them before a call, and the price page drops them. Last list prices, USD per 1M tokens (web_search, web_search_preview: per 1M searches; active_second, standby_second: per second):\n\n", strings.Join(slices.Compact(models), "`, `"))
 		table(&s, d.removed)
 	}
 	if changes := slices.Concat(d.repriced, d.added); len(changes) > 0 {
-		s.WriteString("\nPublished list prices, USD per 1M tokens (web_search: per 1M searches; active_second, standby_second: per second):\n\n")
+		s.WriteString("\nPublished list prices, USD per 1M tokens (web_search, web_search_preview: per 1M searches; active_second, standby_second: per second):\n\n")
 		table(&s, changes)
 	}
 	return s.String()
