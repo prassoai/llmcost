@@ -155,9 +155,14 @@ modeled.
   tier. The fee is the provider's list price for its standard tool — $10 per
   1,000 searches on every key Anthropic or OpenAI bills — owned here, not read
   from LiteLLM's per-model `search_context_cost_per_query`. OpenAI's
-  `web_search_preview` tool (`OpenAIUsage.WebSearchPreview`), gpt-4o-mini and
-  gpt-4.1-mini (fixed 8,000-token search blocks, `FixedBlockSearch`), and keys other providers
-  bill price no search: usage reporting one fails.
+  `web_search_preview` tool (`OpenAIUsage.WebSearchPreview`) bills
+  `Rates.WebSearchPreview`, the same fee, on the reviewed list of OpenAI
+  reasoning models OpenAI prices it on alike (each confirmed on its model
+  page, not inferred from LiteLLM's `supports_reasoning`); on every other
+  model preview searches fail to price. gpt-4o-mini and gpt-4.1-mini (fixed
+  8,000-token search blocks, `FixedBlockSearch`) and keys other providers bill
+  price no search: usage reporting one fails. A declared tool that ran no
+  search adds nothing.
 
 `RatesFor(model, tier)` exposes the raw per-token
 rates — base and tiers — for callers that want them. `Models(provider)` lists

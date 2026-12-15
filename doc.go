@@ -181,10 +181,12 @@
 // retired preview tool's fee for others): $10 per 1,000 searches on every key
 // whose litellm_provider is anthropic or openai. Every variant priced
 // differently is explicit and fails to price usage reporting searches:
-// OpenAI's web_search_preview tool ([OpenAIUsage.WebSearchPreview]), whose fee
-// depends on the model; gpt-4o-mini and gpt-4.1-mini, whose search content
-// bills as a fixed 8,000-token block ([FixedBlockSearch]); and keys other
-// providers bill.
+// gpt-4o-mini and gpt-4.1-mini, whose search content bills as a fixed
+// 8,000-token block ([FixedBlockSearch]); keys other providers bill; and
+// OpenAI's web_search_preview tool ([OpenAIUsage.WebSearchPreview]) on any
+// model but the reviewed reasoning models OpenAI lists it on at the standard
+// fee, where it prices at [Rates.WebSearchPreview]. A count of zero prices
+// nothing, so a declared tool that ran no search is never charged.
 //
 // # Precision and rounding
 //

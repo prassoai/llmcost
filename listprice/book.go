@@ -30,6 +30,11 @@ const (
 	// search, not a token: the fee is flat per search, so a model rates it
 	// once per service tier, at standard speed and the base context tier.
 	ComponentWebSearch
+	// ComponentWebSearchPreview is a search by OpenAI's web_search_preview
+	// tool, rated like [ComponentWebSearch] and only on the models whose
+	// preview searches llmcost prices; its presence is what says a model
+	// prices them.
+	ComponentWebSearchPreview
 )
 
 func (c Component) String() string {
@@ -50,12 +55,14 @@ func (c Component) String() string {
 		return "standby_second"
 	case ComponentWebSearch:
 		return "web_search"
+	case ComponentWebSearchPreview:
+		return "web_search_preview"
 	}
 	return fmt.Sprintf("Component(%d)", c)
 }
 
 // Rate is one list price: what murmur charges per million tokens of one
-// token component, per million searches of [ComponentWebSearch], or per
+// token component, per million searches of the web search components, or per
 // second of [ComponentActiveSecond] and [ComponentStandbySecond], for one
 // model at one service tier, speed and context tier. A
 // model has one price whichever provider serves it: the price is set by
@@ -78,7 +85,7 @@ type Rate struct {
 	Component         Component
 	// Cost is PricedBy's cost and Price is Cost with [MarkupBasisPoints]
 	// applied, unrounded; both are exact USD per million tokens, per million
-	// searches for [ComponentWebSearch], or per second for the per-second
+	// searches for the web search components, or per second for the per-second
 	// components.
 	Cost, Price *big.Rat
 }
@@ -105,7 +112,8 @@ type ProviderCost struct {
 // published models in their curated order, then every other priceable key
 // sorted. Each model contributes a row per service tier, speed, context tier
 // and priced component, and a [ComponentWebSearch] row per service tier when
-// the model prices hosted web search. It covers everything [Of] prices at a
+// the model prices hosted web search — plus a [ComponentWebSearchPreview] row
+// when it prices OpenAI's web_search_preview tool too. It covers everything [Of] prices at a
 // base inference geo, so a model it lists no rate for has no list price, and
 // a model with no web search row refuses searches. It leaves out every
 // OpenAI [ChatSearchModel].
@@ -212,12 +220,17 @@ func (b *book) priced(p llmcost.Provider, model, key string) []ProviderCost {
 		if r.Fast != nil {
 			speeds = append(speeds, r.Fast)
 		}
-		if r.WebSearch != nil {
-			out = append(out, ProviderCost{
-				Provider: p, Model: model, Key: key, Source: b.source(key),
-				Tier: tier, Component: ComponentWebSearch,
-				Cost: new(big.Rat).Mul(r.WebSearch, perMillion),
-			})
+		for _, s := range []struct {
+			component Component
+			fee       *big.Rat
+		}{{ComponentWebSearch, r.WebSearch}, {ComponentWebSearchPreview, r.WebSearchPreview}} {
+			if s.fee != nil {
+				out = append(out, ProviderCost{
+					Provider: p, Model: model, Key: key, Source: b.source(key),
+					Tier: tier, Component: s.component,
+					Cost: new(big.Rat).Mul(s.fee, perMillion),
+				})
+			}
 		}
 		ctx := append([]llmcost.Tier{{TierRates: r.Base}}, r.Tiers...)
 		for _, fast := range speeds {

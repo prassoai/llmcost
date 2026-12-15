@@ -33,7 +33,9 @@
 // llmcost key that prices it. [Book] enumerates the rate card — published
 // models first, then every other first-party key llmcost prices — as exact
 // USD per million tokens, its hosted web search fee as USD per million
-// searches ([ComponentWebSearch]), and per second for GPT-Live voice sessions
+// searches ([ComponentWebSearch], and [ComponentWebSearchPreview] on the
+// OpenAI reasoning models whose web_search_preview searches price at that same
+// fee), and per second for GPT-Live voice sessions
 // ([ComponentActiveSecond] and [ComponentStandbySecond], priced from
 // [llmcost.LiveUsage]). [ChatSearchModel] names OpenAI's Chat Completions
 // search models, which the book leaves out: they search on every request and

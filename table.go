@@ -141,6 +141,9 @@ func validateOverrideRates(model string, tier ServiceTier, r Rates) {
 	if r.Fast != nil && r.Fast.Sign() <= 0 {
 		panic(fmt.Sprintf("llmcost: %s/%s: non-positive fast multiplier", model, tier))
 	}
+	if r.WebSearchPreview != nil && r.WebSearchPreview.Sign() <= 0 {
+		panic(fmt.Sprintf("llmcost: %s/%s: non-positive web search preview fee", model, tier))
+	}
 	if r.WebSearch != nil && r.WebSearch.Sign() <= 0 {
 		panic(fmt.Sprintf("llmcost: %s/%s: non-positive web search fee", model, tier))
 	}
@@ -165,6 +168,7 @@ func (r Rates) clone() Rates {
 		Geo:              cloneRatMap(r.Geo),
 		RegionalUplift:   cloneRatMap(r.RegionalUplift),
 		WebSearch:        cpRat(r.WebSearch),
+		WebSearchPreview: cpRat(r.WebSearchPreview),
 		PerSecond:        cpRat(r.PerSecond),
 		PerStandbySecond: cpRat(r.PerStandbySecond),
 		litellmProvider:  r.litellmProvider,
