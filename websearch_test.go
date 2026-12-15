@@ -124,8 +124,8 @@ func TestWebSearchFeeOwnership(t *testing.T) {
 // A call that declared the preview tool but ran no search prices its tokens
 // on every model: a declaration alone is never charged.
 func TestWebSearchPreview(t *testing.T) {
-	for _, model := range []string{"gpt-5.5", "gpt-5.4", "o3", "gpt-5.4-2026-03-05"} {
-		for _, tier := range []ServiceTier{TierStandard, TierPriority} {
+	for _, model := range []string{"gpt-5.5", "gpt-5.4", "o3", "gpt-5.4-2026-03-05", "gpt-6.1-terra"} {
+		for _, tier := range []ServiceTier{TierStandard, TierPriority, TierFlex} {
 			if _, ok := RatesFor(model, tier); !ok {
 				continue
 			}
@@ -135,6 +135,11 @@ func TestWebSearchPreview(t *testing.T) {
 			preview, ok2 := Cost(model, u)
 			if !ok1 || !ok2 || preview != standard {
 				t.Errorf("%s at %s: preview = %d, %v; want the standard search's %d, %v", model, tier, preview, ok2, standard, ok1)
+			}
+			u.WebSearchRequests = 0
+			tokens, _ := Cost(model, OpenAIUsage{InputTokens: 1000, CachedInputTokens: 200, OutputTokens: 100, ServiceTier: tier})
+			if zero, ok := Cost(model, u); !ok || zero != tokens {
+				t.Errorf("%s at %s: a preview declaration with no search = %d, %v; want the tokens' %d", model, tier, zero, ok, tokens)
 			}
 		}
 	}

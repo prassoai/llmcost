@@ -971,7 +971,7 @@ func FixedBlockSearch(key string) bool { return fixedBlockSearch.MatchString(key
 // on non-reasoning models at $25 per 1,000 with free content tokens, which
 // this module does not price.
 var previewSearchKeys = map[string]bool{
-	"gpt-6.3-astra": true, "gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6.1-sol": true,
+	"gpt-6.3-astra": true, "gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6.1-sol": true, "gpt-6.1-terra": true,
 	"gpt-6-astra": true, "gpt-6-sol": true, "gpt-6-luna": true,
 	"gpt-5.6-sol": true, "gpt-5.6-terra": true, "gpt-5.6-luna": true,
 	"gpt-5.5": true, "gpt-5.5-2026-04-23": true,
