@@ -72,8 +72,10 @@ func TestWebSearchFeeIsFlat(t *testing.T) {
 // fee for its standard tool, on every key Anthropic or OpenAI bills — not
 // LiteLLM's per-model search_context_cost_per_query, which is absent for
 // gpt-5.4 and carries the retired preview tool's $25 per 1,000 for gpt-4o.
-// Keys another provider bills (Azure, Vertex AI, Fireworks) and the OpenAI
-// models whose search content bills as a fixed token block price no search.
+// Keys another provider bills (Azure, Vertex AI, Fireworks), the OpenAI
+// models whose search content bills as a fixed token block, and time-billed
+// GPT-Live keys, which have no token usage to search beside, price no search:
+// a fee there would be a search price no usage can ever be charged.
 func TestWebSearchFeeOwnership(t *testing.T) {
 	fee := big.NewRat(1, 100)
 	for _, tc := range []struct {
@@ -91,6 +93,8 @@ func TestWebSearchFeeOwnership(t *testing.T) {
 		{"gpt-4o", TierStandard, fee},
 		{"gpt-4o-mini", TierStandard, nil},
 		{"gpt-4.1-mini-2025-04-14", TierStandard, nil},
+		{"gpt-live-1", TierStandard, nil},
+		{"gpt-live-1.1", TierStandard, nil},
 		{"azure/gpt-5.4", TierStandard, nil},
 		{"vertex_ai/claude-sonnet-4-5", TierStandard, nil},
 		{"fireworks_ai/accounts/fireworks/models/deepseek-v4-flash", TierStandard, nil},

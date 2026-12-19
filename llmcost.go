@@ -262,11 +262,12 @@ type Tier struct {
 // LiteLLM — whose per-model search_context_cost_per_query is missing for
 // models the tool serves (gpt-5.4) and carries the retired preview tool's fee
 // for others — and it is set on every key whose litellm_provider is
-// "anthropic" or "openai" (see webSearchFees), at every service tier. Nil
-// means the key does not price web search — another serving provider, or an
-// OpenAI model whose search content bills differently — and usage reporting
-// searches on it fails to price. The fee is flat: no context tier, multiplier
-// or service tier scales it.
+// "anthropic" or "openai" (see webSearchFees) that bills tokens, at every
+// service tier. Nil means the key does not price web search — another serving
+// provider, an OpenAI model whose search content bills differently, or a
+// time-billed GPT-Live key, which has no token usage to search beside — and
+// usage reporting searches on it fails to price. The fee is flat: no context
+// tier, multiplier or service tier scales it.
 type Rates struct {
 	Base           TierRates
 	Tiers          []Tier // ascending by AbovePromptTokens; empty when untiered
@@ -672,8 +673,10 @@ func Parse(data []byte) (*Snapshot, error) {
 	for model, spec := range raw {
 		if m, ok := parseModel(spec); ok {
 			for tier, r := range m {
-				r.WebSearch = webSearchFee(r.litellmProvider, model)
-				r.WebSearchPreview = previewSearchFee(r.litellmProvider, model)
+				if r.Base != (TierRates{}) { // a search bills beside tokens: a time-only key prices none
+					r.WebSearch = webSearchFee(r.litellmProvider, model)
+					r.WebSearchPreview = previewSearchFee(r.litellmProvider, model)
+				}
 				m[tier] = r
 			}
 			models[model] = m
