@@ -12,7 +12,6 @@ import (
 // it. The daily sync classifies that as published-removed and waits for a
 // human to approve it (cmd/pricediff).
 var published = []model{
-	{"claude-opus-5-6", "claude-opus-5-6", llmcost.ProviderAnthropic},
 	{"claude-sonnet-5-6", "claude-sonnet-5-6", llmcost.ProviderAnthropic},
 	{"claude-opus-5-5", "claude-opus-5-5", llmcost.ProviderAnthropic},
 	{"claude-sonnet-5-5", "claude-sonnet-5-5", llmcost.ProviderAnthropic},
