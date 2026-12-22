@@ -31,6 +31,10 @@ type book struct {
 	overrides map[string]override
 }
 
+// Keep Opus 5.6 out of platform billing pending zero-data-retention
+// approval. The upstream snapshot still records the provider's costs.
+const withheldOpus = "claude-opus-5-6"
+
 // newBook panics on a malformed curation — a duplicate id, a provider the
 // book does not list, an OpenAI [ChatSearchModel] it publishes or overrides,
 // or anything [llmcost.New] rejects — because a price
@@ -69,6 +73,7 @@ func newBook(published []model, overrides map[string]override) *book {
 			rates[k] = nil
 		}
 	}
+	rates[withheldOpus] = nil
 	return &book{
 		table:     llmcost.New(llmcost.Config{Aliases: aliases, Overrides: rates}),
 		aliases:   aliases,

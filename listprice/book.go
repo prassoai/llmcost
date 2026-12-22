@@ -168,7 +168,7 @@ func (b *book) entries() []entry {
 		}
 		slices.Sort(keys)
 		for _, k := range keys {
-			if !covered[k] && !(p == llmcost.ProviderOpenAI && ChatSearchModel(k)) {
+			if k != withheldOpus && !covered[k] && !(p == llmcost.ProviderOpenAI && ChatSearchModel(k)) {
 				out = append(out, entry{model{k, k, p}, false})
 			}
 		}

@@ -26,6 +26,7 @@
 //
 // # Published models
 //
+// Claude Opus 5.6 has no list price pending zero-data-retention approval.
 // GPT-6.2 Astra, Astra Law, and Sol publish standard rates; Astra and Sol
 // also publish priority rates. Unpublished service tiers remain unpriceable.
 //

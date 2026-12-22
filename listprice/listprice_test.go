@@ -248,3 +248,23 @@ func TestChatSearchExclusionIsOpenAIOnly(t *testing.T) {
 		t.Error("book leaves out an Anthropic key spelled like a search model")
 	}
 }
+
+func TestOpus56Withheld(t *testing.T) {
+	const model = "claude-opus-5-6"
+	for _, speed := range []string{"", "fast"} {
+		if Priceable(model, llmcost.TierStandard, speed) {
+			t.Errorf("Opus 5.6 has a price at speed %q", speed)
+		}
+	}
+	if _, ok := Of(model, llmcost.ClaudeUsage{InputTokens: 1}); ok {
+		t.Error("Opus 5.6 usage was priced")
+	}
+	for _, r := range Book() {
+		if r.Model == model {
+			t.Fatal("Opus 5.6 appears in the price book")
+		}
+	}
+	if !Priceable("claude-sonnet-5-6", llmcost.TierStandard, "") {
+		t.Error("Sonnet 5.6 lost its standard price")
+	}
+}
