@@ -74,6 +74,9 @@ func newBook(published []model, overrides map[string]override) *book {
 		}
 	}
 	rates[withheldOpus] = nil
+	rates["anthropic."+withheldOpus] = nil
+	rates["global.anthropic."+withheldOpus] = nil
+	rates["us.anthropic."+withheldOpus] = nil
 	return &book{
 		table:     llmcost.New(llmcost.Config{Aliases: aliases, Overrides: rates}),
 		aliases:   aliases,

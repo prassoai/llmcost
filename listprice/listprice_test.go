@@ -250,17 +250,25 @@ func TestChatSearchExclusionIsOpenAIOnly(t *testing.T) {
 }
 
 func TestOpus56Withheld(t *testing.T) {
-	const model = "claude-opus-5-6"
-	for _, speed := range []string{"", "fast"} {
-		if Priceable(model, llmcost.TierStandard, speed) {
-			t.Errorf("Opus 5.6 has a price at speed %q", speed)
+	models := []string{
+		"claude-opus-5-6",
+		"anthropic.claude-opus-5-6",
+		"global.anthropic.claude-opus-5-6",
+		"us.anthropic.claude-opus-5-6",
+		"bedrock/claude-opus-latest",
+	}
+	for _, model := range models {
+		for _, speed := range []string{"", "fast"} {
+			if Priceable(model, llmcost.TierStandard, speed) {
+				t.Errorf("%s has a price at speed %q", model, speed)
+			}
+		}
+		if _, ok := Of(model, llmcost.ClaudeUsage{InputTokens: 1}); ok {
+			t.Errorf("%s usage was priced", model)
 		}
 	}
-	if _, ok := Of(model, llmcost.ClaudeUsage{InputTokens: 1}); ok {
-		t.Error("Opus 5.6 usage was priced")
-	}
 	for _, r := range Book() {
-		if r.Model == model {
+		if slices.Contains(models, r.Model) {
 			t.Fatal("Opus 5.6 appears in the price book")
 		}
 	}
